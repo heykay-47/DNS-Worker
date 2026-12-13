@@ -11,6 +11,7 @@
  *   npx tsx scripts/migrate-prod.ts --d1
  */
 
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
@@ -19,6 +20,39 @@ import { loadEnvFiles, loadDotEnv, getPackageRoot } from '../src/serverfull/conf
 import { createTursoClient, maskDatabaseUrl, getDatabaseService } from '../src/lib/turso';
 import { runTursoMigrations } from '../src/lib/turso/migrate';
 import { formatBanner, formatDiagnostic, formatHelpMenu } from '../src/serverfull/format';
+
+const wranglerCli = path.join(path.dirname(require.resolve('wrangler/package.json')), 'bin', 'wrangler.js');
+const TEMPLATE_D1_ID = '00000000-0000-0000-0000-000000000000';
+
+function configureBuildDatabase(configPath: string, databaseName: string): void {
+  const runWrangler = (args: string[]) => spawnSync(process.execPath, [wranglerCli, ...args], { encoding: 'utf-8' });
+  const getDatabaseId = (): string | undefined => {
+    const list = runWrangler(['d1', 'list', '--json']);
+    if (list.status !== 0) {
+      throw new Error(list.stderr?.trim() || list.error?.message || 'Could not list D1 databases.');
+    }
+    const databases = JSON.parse(list.stdout) as Array<{ name: string; uuid: string }>;
+    return databases.find(database => database.name === databaseName)?.uuid;
+  };
+
+  let databaseId = getDatabaseId();
+  if (!databaseId) {
+    const create = runWrangler(['d1', 'create', databaseName, '--update-config=false']);
+    databaseId = getDatabaseId();
+    if (!databaseId) {
+      throw new Error(create.stderr?.trim() || create.error?.message || 'Could not provision the D1 database.');
+    }
+  }
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(databaseId)) {
+    throw new Error('Cloudflare did not return a valid D1 database ID.');
+  }
+
+  const contents = readFileSync(configPath, 'utf-8');
+  const templateBindingId = `"database_id": "${TEMPLATE_D1_ID}"`;
+  if (!contents.includes(templateBindingId)) throw new Error('Could not find the D1 template binding.');
+  writeFileSync(configPath, contents.replace(templateBindingId, `"database_id": "${databaseId}"`));
+  console.log(`Configured the D1 binding for ${databaseName} in the build checkout.`);
+}
 
 async function main(): Promise<void> {
   const packageRoot = getPackageRoot();
@@ -202,8 +236,11 @@ async function main(): Promise<void> {
       }));
     } else {
       const db = config.d1_databases.find(({ binding }) => binding === 'DB');
-      if (db?.database_id === '00000000-0000-0000-0000-000000000000') {
-        throw new Error('The DB binding still has its template ID. Use Deploy to Cloudflare to provision D1, or configure an existing D1 database in the deployment copy.');
+      if (db?.database_id === TEMPLATE_D1_ID) {
+        if (process.env.WORKERS_CI !== '1' || !config.configPath || !db.database_name) {
+          throw new Error('The DB binding still has its template ID. Deploy with Workers Builds or configure an existing D1 database in the deployment copy.');
+        }
+        configureBuildDatabase(config.configPath, db.database_name);
       }
 
       console.log(formatBanner({
@@ -216,10 +253,9 @@ async function main(): Promise<void> {
         ]
       }));
 
-      const result = spawnSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'DB', '--remote'], {
+      const result = spawnSync(process.execPath, [wranglerCli, 'd1', 'migrations', 'apply', 'DB', '--remote'], {
         input: 'y\n',
-        stdio: ['pipe', 'inherit', 'inherit'],
-        shell: true
+        stdio: ['pipe', 'inherit', 'inherit']
       });
 
       if (result.status !== 0) {
