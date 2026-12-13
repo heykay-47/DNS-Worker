@@ -1,0 +1,104 @@
+{
+  "name": "dns-worker",
+  "version": "1.3.10",
+  "private": false,
+  "description": "Privacy-first DNS & DoH Resolver with modern Web Dashboard, built for Cloudflare Workers & Node.js",
+  "main": "./dist/serverfull.mjs",
+  "bin": {
+    "dns-worker": "./dist/serverfull.mjs"
+  },
+  "files": [
+    "dist/",
+    "static/",
+    "migrations/",
+    ".env.serverfull",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "build": "npm run ui:build",
+    "deploy": "npm run db:migrate:prod && wrangler deploy",
+    "predev": "npm run db:generate-migrations",
+    "dev": "npm run db:migrate:dev && concurrently \"npm run ui:dev\" \"wrangler dev\"",
+    "start": "npm run build && wrangler dev",
+    "start:serverfull": "npm run build:serverfull && tsx scripts/start-serverfull.ts",
+    "serverfull": "npm run build:serverfull && tsx scripts/start-serverfull.ts",
+    "build:serverfull": "npm run db:generate-migrations && npm run ui:build && npx esbuild src/serverfull/index.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/serverfull.mjs --banner:js=\"#!/usr/bin/env node\" --external:node:sqlite --minify --sourcemap --tree-shaking=true --legal-comments=none",
+    "prepublishOnly": "npm run build:serverfull",
+    "service-create:linux": "tsx scripts/create-linux-service.ts",
+    "sysctl:tune": "bash scripts/tune-sysctl.sh",
+    "docker:build": "tsx scripts/docker.ts build",
+    "docker:build:alpha": "tsx scripts/docker.ts build --alpha",
+    "docker:build:multiarch": "tsx scripts/docker.ts multiarch",
+    "docker:push": "tsx scripts/docker.ts push",
+    "docker:push:alpha": "tsx scripts/docker.ts push --alpha",
+    "docker:run": "tsx scripts/docker.ts run",
+    "docs:dev": "npm --prefix docs run dev",
+    "docs:build": "npm --prefix docs run build",
+    "docs:convert-tw": "npm --prefix docs run convert-tw",
+    "deploy:skipdb": "npm run build && wrangler deploy",
+    "build:pages": "npm run db:generate-migrations && npm run ui:build && npx esbuild src/index.ts --bundle --outfile=static/_worker.js --platform=neutral --format=esm --minify --external:cloudflare:* --external:node:*",
+    "db:generate-migrations": "node --import tsx scripts/generate-embedded-migrations.ts",
+    "prebuild": "npm run db:generate-migrations",
+    "db:setup": "wrangler d1 create dns_worker_db",
+    "db:migrate:dev": "node --import tsx scripts/migrate-dev.ts",
+    "db:migrate:prod": "node --import tsx scripts/migrate-prod.ts",
+    "db:status": "wrangler d1 execute DB --local --command='SELECT name FROM sqlite_master WHERE type=\"table\"'",
+    "pretest": "npm run db:generate-migrations",
+    "test": "tsx test/test_legacy_compat.ts",
+    "test:compat": "tsx test/test_legacy_compat.ts",
+    "test:turso": "tsx test/test_turso.ts",
+    "test:turnstile": "tsx test/test_turnstile.ts",
+    "test:max-users": "tsx test/test_max_users.ts",
+    "test:global-lists": "tsx test/test_global_lists.ts",
+    "test:distribute-filter": "tsx test/test_distribute_filter.ts",
+    "test:inactivity": "tsx test/test_inactivity_policy.ts",
+    "test:quad9": "tsx test/test_quad9_transport.ts",
+    "test:sync-optimizations": "tsx test/test_sync_optimizations.ts",
+    "test:segmented-sync": "tsx test/test_segmented_worker_sync.ts",
+    "test:serverfull": "tsx test/test_serverfull.ts",
+    "test:reset": "tsx test/test_serverfull_reset.ts",
+    "test:perf": "tsx test/test_performance_and_runtime.ts",
+    "test:bun": "tsx test/test_bun_compat.ts",
+    "lint": "oxlint",
+    "ui:install": "cd web && npm ci",
+    "tag-promote": "npm version patch",
+    "tag-push": "git push && git push --tags"
+  },
+  "keywords": [
+    "dns",
+    "cloudflare-workers",
+    "doh",
+    "ad-blocking",
+    "privacy"
+  ],
+  "author": "Hugo Koo",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Oppidi/DNS-Worker.git"
+  },
+  "homepage": "https://oppidi.github.io/DNS-Worker/",
+  "bugs": {
+    "url": "https://github.com/Oppidi/DNS-Worker/issues"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261208.1",
+    "@types/node": "^26.6.11",
+    "concurrently": "^10.1.0",
+    "oxlint": "^1.97.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.172.1"
+  },
+  "overrides": {
+    "esbuild": "^0.28.1",
+    "undici": "^7.30.1"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "^0.8.0"
+  }
+}
