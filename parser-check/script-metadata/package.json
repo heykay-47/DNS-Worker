@@ -1,0 +1,11 @@
+{
+  "name": "dns-worker",
+  "private": true,
+  "scripts": {
+    "build": "npm run ui:build",
+    "deploy": "npm run db:migrate:prod && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
+  }
+}

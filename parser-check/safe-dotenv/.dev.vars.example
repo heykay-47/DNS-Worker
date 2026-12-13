@@ -1,0 +1,3 @@
+JWT_SECRET=<your-jwt-secret>
+KEK_v1=<your-kek>
+SETUP_TOKEN=<your-setup-token>
