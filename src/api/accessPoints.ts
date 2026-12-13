@@ -32,7 +32,7 @@ export async function handleAccessPointsRequest(
 ): Promise<Response> {
   const url = new URL(request.url);
   const pathParts = url.pathname.split("/").filter(Boolean); // ['api', 'access_points', apId?, action?]
-  const apModel = new AccessPointModel(env.DB);
+  const apModel = new AccessPointModel(env.DB, env.PRIVATE_DOH === "true");
   const profileModel = new ProfileModel(env.DB);
 
   // GET /api/access_points or POST /api/access_points

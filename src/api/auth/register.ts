@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { Env } from "../../types";
 import {
   generateId,
@@ -7,7 +8,7 @@ import {
   getJwtSecretStatus,
   generateSessionHash
 } from "../../lib/auth";
-import { importJwtSecret, signJWT } from "../../lib/jwt";
+import { importJwtSecret, isStrongJwtSecret, signJWT } from "../../lib/jwt";
 import { hashPassword } from "../../utils/crypto";
 import { UserModel } from "../../models/user";
 import { ProfileModel } from "../../models/profile";
@@ -18,8 +19,7 @@ import { generateRecoveryKey, hashRecoveryKey } from "../../lib/totp";
 import { cacheUtils } from "../../utils/cache";
 import { PASSWORD_REGEX, USERNAME_REGEX, normalizeInviteCode } from "../../utils/validator";
 import { verifyTurnstile } from "./utils";
-import { resolveAccessTokenExpirationMinutes } from "../../constants/presets";
-import { getDefaultUpstreamUrl } from "../../constants/presets";
+import { getDefaultUpstreamUrl, resolveAccessTokenExpirationMinutes, resolveLogRetentionLimits } from "../../constants/presets";
 import { syncProfileKeysToDo } from "../../lib/accessKeyRegistry";
 import { ensureDemoDataSeeded } from "../../lib/demoMode";
 
@@ -44,7 +44,7 @@ export async function handleAuthRegisterRequest(request: Request, env: Env): Pro
     return new Response("Too many attempts", { status: 429 });
   }
 
-  const { username, password, skipPassword, turnstileToken, inviteCode } = await request.json() as any;
+  const { username, password, skipPassword, turnstileToken, inviteCode, setupToken } = await request.json() as any;
   const isPasswordless = skipPassword === true;
   const settingsModel = new SystemSettingsModel(env.DB);
   const [secretKey, enabled, registrationEnabled, inviteCodeEnabled, maxUsersSetting, isDbEmpty] = await Promise.all([
@@ -55,6 +55,24 @@ export async function handleAuthRegisterRequest(request: Request, env: Env): Pro
     settingsModel.get('max_users'),
     userModel.isEmpty()
   ]);
+
+  if (isDbEmpty && (env.PRIVATE_DOH === "true" || env.SETUP_TOKEN)) {
+    const expected = env.SETUP_TOKEN?.trim() || "";
+    const kek = env.KEK_v1;
+    if (expected.length < 32 || (env.PRIVATE_DOH === "true" &&
+      (!isStrongJwtSecret(env.JWT_SECRET) || typeof kek !== "string" || kek.trim().length < 32))) {
+      return new Response("Administrator setup is unavailable", { status: 503 });
+    }
+    const provided = typeof setupToken === "string" ? setupToken.trim() : "";
+    if (provided.length !== expected.length) return new Response("Invalid administrator setup token", { status: 403 });
+    const encoder = new TextEncoder();
+    const [expectedHash, providedHash] = await Promise.all(
+      [expected, provided].map(value => crypto.subtle.digest("SHA-256", encoder.encode(value)))
+    );
+    if (!timingSafeEqual(new Uint8Array(expectedHash), new Uint8Array(providedHash))) {
+      return new Response("Invalid administrator setup token", { status: 403 });
+    }
+  }
 
   // 停用注册拦截：如果库中已有用户且管理员停用了自主注册，禁止注册
   if (!isDbEmpty && registrationEnabled === 'false') {
@@ -176,9 +194,10 @@ export async function handleAuthRegisterRequest(request: Request, env: Env): Pro
     userCreated = true;
 
     // Create default profile for the user
-    const profileModel = new ProfileModel(env.DB);
+    const profileModel = new ProfileModel(env.DB, env.PRIVATE_DOH === "true");
     const defaultProfileId = generateId(6);
-    const defaultRetentionDays = role === 'admin' ? 7 : 1;
+    const { adminDefaultRetention, normalUserDefaultRetention } = resolveLogRetentionLimits(env);
+    const defaultRetentionDays = role === 'admin' ? adminDefaultRetention : normalUserDefaultRetention;
     const defaultUpstream = getDefaultUpstreamUrl(env);
     await profileModel.create({
       id: defaultProfileId,
@@ -186,7 +205,7 @@ export async function handleAuthRegisterRequest(request: Request, env: Env): Pro
       name: "Default",
       settings: {
         upstream: [defaultUpstream],
-        ecs: { enabled: true, use_client_ip: true },
+        ecs: { enabled: env.PRIVATE_DOH !== "true", use_client_ip: env.PRIVATE_DOH !== "true" },
         log_retention_days: defaultRetentionDays,
         skip_log_on_pass: false,
         default_policy: "ALLOW",

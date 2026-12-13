@@ -1,0 +1,3 @@
+JWT_SECRET=your_secure_random_string_here
+KEK_v1=replace_me
+SETUP_TOKEN=replace_me

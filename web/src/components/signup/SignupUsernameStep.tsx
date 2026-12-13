@@ -29,6 +29,8 @@ export interface SignupUsernameStepProps {
   inviteCode?: string;
   /** Callback to update the invite code value. */
   setInviteCode?: (val: string) => void;
+  setupToken?: string;
+  setSetupToken?: (value: string) => void;
   /** Indicates if signup username submission is loading. */
   loading: boolean;
   /** Callback to handle form submission. */
@@ -53,6 +55,8 @@ export const SignupUsernameStep: React.FC<SignupUsernameStepProps> = ({
   requiresInviteCode = false,
   inviteCode = "",
   setInviteCode,
+  setupToken,
+  setSetupToken,
   loading,
   onSubmit,
   onClearError
@@ -110,6 +114,27 @@ export const SignupUsernameStep: React.FC<SignupUsernameStepProps> = ({
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
               const sanitized = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
               setInviteCode(sanitized);
+              onClearError();
+            }}
+            required
+          />
+        </FormGroup>
+      )}
+
+      {setupToken !== undefined && setSetupToken && (
+        <FormGroup
+          label={t("auth.setupToken", "Administrator setup token")}
+          labelFor="setup-token"
+          helperText={t("auth.setupTokenHelp", "Enter the SETUP_TOKEN you supplied to Cloudflare.")}
+        >
+          <InputGroup
+            id="setup-token"
+            type="password"
+            autoComplete="off"
+            size="large"
+            value={setupToken}
+            onChange={event => {
+              setSetupToken(event.target.value);
               onClearError();
             }}
             required

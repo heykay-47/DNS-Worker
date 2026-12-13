@@ -283,6 +283,10 @@ export function formatApiErrorMessage(err: any, t: TranslationFunction): string 
     });
   }
 
+  if (bodyText === "Invalid administrator setup token" || bodyText === "Administrator setup is unavailable") {
+    return bodyText;
+  }
+
   // Handle specific backend error strings
   if (
     err?.status === 429 ||

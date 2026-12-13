@@ -1,7 +1,7 @@
 import { Env, User, Profile, ProfileSettings, ExecutionContext } from "../../types";
 import { ProfileModel } from "../../models/profile";
 import { LogModel } from "../../models/log";
-import { generateId } from "../../lib/auth";
+import { generateId, generateZBase32Token } from "../../lib/auth";
 import { isSafeUrl } from "../../utils/validator";
 import { buildDNSQuery, parseDNSAnswer } from "../../utils/dns";
 import { resolveClientGeoCountry } from "../../utils/geoip";
@@ -29,7 +29,7 @@ export async function handleProfilesCoreCollectionRequest(
   pathParts: string[],
   ctx?: ExecutionContext
 ): Promise<Response> {
-  const profileModel = new ProfileModel(env.DB);
+  const profileModel = new ProfileModel(env.DB, env.PRIVATE_DOH === "true");
 
   // GET /api/profiles
   if (request.method === 'GET') {
@@ -61,7 +61,7 @@ export async function handleProfilesCoreCollectionRequest(
     const defaultUpstream = getDefaultUpstreamUrl(env);
     const defaultSettings: ProfileSettings = {
       upstream: [defaultUpstream],
-      ecs: { enabled: true, use_client_ip: true },
+      ecs: { enabled: env.PRIVATE_DOH !== "true", use_client_ip: env.PRIVATE_DOH !== "true" },
       log_retention_days: defaultRetentionDays,
       skip_log_on_pass: false,
       default_policy: 'ALLOW',
@@ -126,7 +126,7 @@ export async function handleProfilesCoreRequest(
   pathParts: string[],
   ctx: ExecutionContext
 ): Promise<Response> {
-  const profileModel = new ProfileModel(env.DB);
+  const profileModel = new ProfileModel(env.DB, env.PRIVATE_DOH === "true");
   const logModel = new LogModel(env.DB);
   const profileId = profile.id;
 
@@ -176,7 +176,7 @@ export async function handleProfilesCoreRequest(
 
   // POST /api/profiles/:id/rotate_key
   if (pathParts[3] === 'rotate_key' && request.method === 'POST') {
-    const newKey = generateId(12);
+    const newKey = env.PRIVATE_DOH === "true" ? generateZBase32Token(12) : generateId(12);
     await profileModel.rotateKey(profileId, newKey);
     if (profile.profile_key) {
       invalidateProfileKeyCache(profile.profile_key);

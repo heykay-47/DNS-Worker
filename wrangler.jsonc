@@ -1,0 +1,95 @@
+{
+  "name": "dns-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-02-28",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "minify": true,
+  "preview_urls": false,
+  "build": {
+    "command": "npm run build"
+  },
+  "assets": {
+    "directory": "./static",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dns_worker_db",
+      // Cloudflare replaces this placeholder when it provisions DB.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ACCESS_KEY_DO",
+        "class_name": "AccessKeyRegistry"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "AccessKeyRegistry"
+      ]
+    }
+  ],
+  "observability": {
+    "enabled": false
+  },
+  "vars": {
+    "DATABASE_SERVICE": "D1",
+    "FAIL_OPEN_UPSTREAM": "https://freedns.controld.com/x-hagezi-pro",
+    "MIN_HTTP_VERSION": "1.1",
+    "FORCE_PQC": "false",
+    "E2EE_DEK_TTL_SEC": 14400,
+    "MAX_ACCESS_POINTS_PER_PROFILE": 20,
+    "MAX_PROFILES_PER_USER": 10,
+    "SUBSTITUTE_DOMAIN": "www.wto.org",
+    "DEFAULT_SESSION_EXPIRATION_MINUTES": 1440,
+    "OPTIONAL_SESSION_EXPIRATION_DAYS": 7,
+    "ACCESS_TOKEN_EXPIRATION_MINUTES": 1,
+    "SESSION_GEO_DISTANCE_KM": 50,
+    "PREAUTH_TTL_SECONDS": 300,
+    "BLOOM_MEM_TTL": 600000,
+    "CONFIG_MEM_TTL": 300000,
+    "SYNC_TIMEOUT_MS": 120000,
+    "INACTIVITY_THRESHOLD_DAYS": 180,
+    "INACTIVE_LOG_PURGE_DAYS": 30,
+    "DNS_CACHE_SIZE": 20000,
+    "SESSION_LAST_ACTIVE_UPDATE_INTERVAL": 60,
+    "AUTH_CACHE_TTL_SEC": 30,
+    "THROTTLE_ACTIVE_SEC": 3600,
+    "SYNC_PROFILE_INTERVAL_SEC": 86400,
+    "LOG_CLEANUP_BATCH_LIMIT": 1000,
+    "LOG_CLEANUP_DAILY_BUDGET": 20000,
+    "DOMAIN_ROLLUP_MIN_COUNT": 2,
+    "PRESET_UPSTREAMS": "[{\"label\":\"HaGeZi Pro (Control D Free DNS)\",\"url\":\"https://freedns.controld.com/x-hagezi-pro\"},{\"label\":\"settings.presetCloudflareSecurity\",\"url\":\"https://security.cloudflare-dns.com/dns-query\"},{\"label\":\"settings.presetCloudflareFamilies\",\"url\":\"https://family.cloudflare-dns.com/dns-query\"},{\"label\":\"Cloudflare\",\"url\":\"https://cloudflare-dns.com/dns-query\"},{\"label\":\"settings.presetQuad9\",\"url\":\"tls://dns.quad9.net\"},{\"label\":\"settings.presetQuad9Ecs\",\"url\":\"tls://dns11.quad9.net\"},{\"label\":\"settings.presetControlDFree\",\"url\":\"tls://no-ads-malware-typo.freedns.controld.com\"},{\"label\":\"settings.presetControlDUncensored\",\"url\":\"tls://uncensored.freedns.controld.com\"},{\"label\":\"settings.presetAdGuard\",\"url\":\"https://dns.adguard-dns.com/dns-query\"},{\"label\":\"settings.presetAdGuardFamily\",\"url\":\"https://family.adguard-dns.com/dns-query\"},{\"label\":\"Cloudflare Security (1.1.1.2)\",\"url\":\"tcp://1.1.1.2:53\"},{\"label\":\"Cloudflare (1.1.1.1)\",\"url\":\"tcp://1.1.1.1:53\"},{\"label\":\"Quad9 ECS (9.9.9.11)\",\"url\":\"tcp://9.9.9.11:9953\"},{\"label\":\"Google (8.8.8.8)\",\"url\":\"tcp://8.8.8.8:53\"}]",
+    "PRESET_EXTERNAL_FILTERS": "[{\"label\":\"HaGeZi Pro\",\"url\":\"https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.txt\"},{\"label\":\"filtering.presetOisdBig\",\"url\":\"https://big.oisd.nl\"},{\"label\":\"filtering.presetOisdNsfw\",\"url\":\"https://nsfw.oisd.nl\"},{\"label\":\"filtering.presetAdGuard\",\"url\":\"https://adguardteam.github.io/AdguardFilters/BaseFilter/sections/adservers.txt\"},{\"label\":\"filtering.presetStevenBlack\",\"url\":\"https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts\"},{\"label\":\"anti-AD AdGuard Home List\",\"url\":\"https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-easylist.txt\"},{\"label\":\"filtering.presetNrdToday\",\"url\":\"https://smet.cz/nrd/data/today.txt\"},{\"label\":\"filtering.presetNrd7d\",\"url\":\"https://smet.cz/nrd/data/7d.txt\"},{\"label\":\"filtering.presetNrdLite1w\",\"url\":\"https://raw.githubusercontent.com/shreshta-labs/newly-registered-domains/main/nrd-1w.csv\"},{\"label\":\"filtering.presetNrdLite1m\",\"url\":\"https://raw.githubusercontent.com/shreshta-labs/newly-registered-domains/main/nrd-1m.csv\"}]",
+    "PRESET_ECH_FRONTING_DOMAINS": "[\"cloudflare-ech.com\",\"crypto.cloudflare.com\",\"one.one.one.one\",\"www.cloudflare.com\",\"encryptedsni.com\",\"cdnjs.com\"]",
+    "BLOOM_FALSE_POSITIVE_RATE": 0.0001,
+    "MAX_SYNC_DOMAINS": 5000000,
+    "MAX_LIST_DOMAINS": 5000000,
+    "MAX_LIST_BYTES": 67108864,
+    "SYNC_SEGMENT_BYTES": 4194304,
+    "MAX_LOG_RETENTION_DAYS": 7,
+    "DEFAULT_LOG_RETENTION_DAYS": 1,
+    "NORMAL_USER_MAX_LOG_RETENTION_DAYS": 7,
+    "NORMAL_USER_DEFAULT_LOG_RETENTION_DAYS": 1,
+    "MAX_LOGS_PER_PROFILE": 50000,
+    "PRIVATE_DOH": "true",
+    "MAX_USERS": 1
+  },
+  "workers_dev": true
+}

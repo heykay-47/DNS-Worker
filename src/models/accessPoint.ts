@@ -4,7 +4,7 @@ import { generateId, generateZBase32Token } from "../lib/auth";
 import { DEFAULT_ACCESS_POINT_DEVICE_TYPE, normalizeAccessPointDeviceType } from "../constants/deviceTypes";
 
 export class AccessPointModel {
-  constructor(private db: D1Database) {}
+  constructor(private db: D1Database, private privateDoh = false) {}
 
   /**
    * Lists all Access Points owned by a user, ordered oldest first.
@@ -54,7 +54,7 @@ export class AccessPointModel {
     const MAX_RETRIES = 5;
 
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-      const token = generateZBase32Token(5);
+      const token = generateZBase32Token(this.privateDoh ? 12 : 5);
       try {
         await this.db
           .prepare(
@@ -129,7 +129,7 @@ export class AccessPointModel {
     const MAX_RETRIES = 5;
 
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-      const newToken = generateZBase32Token(5);
+      const newToken = generateZBase32Token(this.privateDoh ? 12 : 5);
       try {
         const result = await this.db
           .prepare(`UPDATE access_points SET token = ?, updated_at = ? WHERE ${whereSql}`)

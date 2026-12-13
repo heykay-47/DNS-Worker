@@ -34,7 +34,7 @@ interface RawKeyLookupRow {
 }
 
 export class ProfileModel {
-  constructor(private db: D1Database) {}
+  constructor(private db: D1Database, private privateDoh = false) {}
 
   // --- Core Profile Methods ---
   async getById(id: string): Promise<ProfileWithBloom | null> {
@@ -140,8 +140,8 @@ export class ProfileModel {
       .first();
 
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-      const apToken = generateZBase32Token(5);
-      const profileKey = profile.profile_key || apToken;
+      const apToken = generateZBase32Token(this.privateDoh ? 12 : 5);
+      const profileKey = profile.profile_key || (this.privateDoh ? generateZBase32Token(12) : apToken);
       
       const statements = [
         this.db.prepare(

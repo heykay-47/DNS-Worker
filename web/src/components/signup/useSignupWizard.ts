@@ -23,14 +23,7 @@ import {
 import { setAccessToken } from "../../utils/token";
 import { startPasskeyRegistration } from "../../utils/webauthn";
 import { useTurnstile } from "../../hooks/useTurnstile";
-
-interface AuthConfig {
-  turnstile_site_key: string;
-  turnstile_enabled_signup: boolean;
-  turnstile_enabled_login: boolean;
-  has_users?: boolean;
-  invite_code_enabled?: boolean;
-}
+import type { AuthConfig } from "../../services/auth";
 
 export interface UseSignupWizardProps {
   authConfig: AuthConfig | null;
@@ -56,6 +49,7 @@ export const useSignupWizard = ({
   // Input states
   const [username, setUsername] = useState("");
   const [inviteCode, setInviteCode] = useState("");
+  const [setupToken, setSetupToken] = useState("");
   const [password, setPassword] = useState("");
   const [totpSetupToken, setTotpSetupToken] = useState("");
   const requiresInviteCode = Boolean(authConfig?.has_users !== false && authConfig?.invite_code_enabled);
@@ -100,7 +94,7 @@ export const useSignupWizard = ({
     turnstileRef,
     resetTurnstile
   } = useTurnstile({
-    siteKey: authConfig?.turnstile_site_key,
+    siteKey: authConfig?.turnstile_site_key ?? undefined,
     enabled: isTurnstileEnabled,
     turnstileReady,
     isActive: signupStep === "password",
@@ -279,9 +273,11 @@ export const useSignupWizard = ({
         username,
         password,
         turnstileToken,
-        ...(requiresInviteCode ? { inviteCode: inviteCode.trim().toUpperCase() } : {})
+        ...(requiresInviteCode ? { inviteCode: inviteCode.trim().toUpperCase() } : {}),
+        ...(authConfig?.setup_token_required ? { setupToken: setupToken.trim() } : {})
       });
 
+      setSetupToken("");
       e2ee.clearStorage();
       void localDb.clearAll();
       if (data.accessToken) {
@@ -329,9 +325,11 @@ export const useSignupWizard = ({
         username,
         skipPassword: true,
         turnstileToken,
-        ...(requiresInviteCode ? { inviteCode: inviteCode.trim().toUpperCase() } : {})
+        ...(requiresInviteCode ? { inviteCode: inviteCode.trim().toUpperCase() } : {}),
+        ...(authConfig?.setup_token_required ? { setupToken: setupToken.trim() } : {})
       });
 
+      setSetupToken("");
       e2ee.clearStorage();
       void localDb.clearAll();
       if (data.accessToken) {
@@ -361,6 +359,8 @@ export const useSignupWizard = ({
     inviteCode,
     setInviteCode,
     requiresInviteCode,
+    setupToken,
+    setSetupToken,
     password,
     setPassword,
     isPasswordlessSignup,

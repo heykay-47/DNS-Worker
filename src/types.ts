@@ -115,6 +115,9 @@ export interface Env {
   SERVERFULL_SNAPSHOT_BRIDGE?: ServerfullSnapshotBridge;
   SERVERFULL_LIFECYCLE_BRIDGE?: ServerfullLifecycleBridge;
   JWT_SECRET?: string;
+  KEK_v1?: string;
+  SETUP_TOKEN?: string;
+  PRIVATE_DOH?: string;
   MAX_ACCESS_POINTS_PER_PROFILE?: string | number;
   MAX_PROFILES_PER_USER?: string | number;
   MAX_USERS?: string | number;

@@ -15,6 +15,7 @@ export interface AuthConfig {
   turnstile_enabled_signup?: boolean;
   optional_session_expiration_days?: number;
   has_users?: boolean;
+  setup_token_required?: boolean;
   registration_enabled?: boolean;
   invite_code_enabled?: boolean;
   max_users?: number | null;
@@ -64,6 +65,7 @@ export interface SignupPayload {
   skipPassword?: boolean;
   turnstileToken: string | null;
   inviteCode?: string;
+  setupToken?: string;
 }
 
 export interface SignupResponse {

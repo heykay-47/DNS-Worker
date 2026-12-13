@@ -11,85 +11,25 @@
  *   npx tsx scripts/migrate-prod.ts --d1
  */
 
-import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import { unstable_readConfig } from 'wrangler';
 import { loadEnvFiles, loadDotEnv, getPackageRoot } from '../src/serverfull/config';
 import { createTursoClient, maskDatabaseUrl, getDatabaseService } from '../src/lib/turso';
 import { runTursoMigrations } from '../src/lib/turso/migrate';
 import { formatBanner, formatDiagnostic, formatHelpMenu } from '../src/serverfull/format';
 
-/**
- * Parses [vars] section from wrangler.toml as fallback when deploying in CI environments.
- */
-function loadWranglerVars(rootDir: string): void {
-  const wranglerPath = path.join(rootDir, 'wrangler.toml');
-  if (!fs.existsSync(wranglerPath)) return;
-  try {
-    const content = fs.readFileSync(wranglerPath, 'utf-8');
-    let inVars = false;
-    let inMultilineString = false;
-    for (const rawLine of content.split('\n')) {
-      const line = rawLine.trim();
-      if (inMultilineString) {
-        if (line.includes('"""')) {
-          inMultilineString = false;
-        }
-        continue;
-      }
-      if (!line || line.startsWith('#')) continue;
-      if (line.startsWith('[')) {
-        inVars = line === '[vars]';
-        continue;
-      }
-      if (inVars && line.includes('=')) {
-        const eqIdx = line.indexOf('=');
-        const key = line.slice(0, eqIdx).trim();
-        let val = line.slice(eqIdx + 1).trim();
-        if (val.startsWith('"""')) {
-          const rest = val.slice(3);
-          if (!rest.includes('"""')) {
-            inMultilineString = true;
-          }
-          continue;
-        }
-        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-          val = val.slice(1, -1);
-        }
-        if (!(key in process.env)) {
-          process.env[key] = val;
-        }
-      }
-    }
-  } catch {}
-}
-
-/**
- * Checks whether [[d1_databases]] binding is actively configured (uncommented) in wrangler.toml.
- */
-function isD1BoundInWrangler(rootDir: string): boolean {
-  const wranglerPath = path.join(rootDir, 'wrangler.toml');
-  if (!fs.existsSync(wranglerPath)) return false;
-  try {
-    const content = fs.readFileSync(wranglerPath, 'utf-8');
-    for (const rawLine of content.split('\n')) {
-      const line = rawLine.trim();
-      if (!line.startsWith('#') && line.startsWith('[[d1_databases]]')) {
-        return true;
-      }
-    }
-  } catch {}
-  return false;
-}
-
 async function main(): Promise<void> {
   const packageRoot = getPackageRoot();
-  // Precedence: CI/shell process.env > local .dev.vars/.env > wrangler.toml [vars] > .env.serverfull defaults
-  // Loading wrangler.toml before .env.serverfull prevents `.env.serverfull` (DATABASE_SERVICE=File) from masking `wrangler.toml`.
+  // CI or local secrets take precedence over Worker vars and Serverfull defaults.
   loadDotEnv(path.join(packageRoot, '.dev.vars'));
   loadDotEnv(path.join(packageRoot, '.env'));
-  loadWranglerVars(packageRoot);
+  const config = unstable_readConfig({});
+  for (const key of ['DATABASE_SERVICE', 'TURSO_DATABASE_URL', 'TURSO_URL', 'TURSO_AUTH_TOKEN']) {
+    const value = config.vars[key];
+    if (typeof value === 'string' && process.env[key] === undefined) process.env[key] = value;
+  }
   loadEnvFiles(packageRoot);
 
   const { values } = parseArgs({
@@ -129,7 +69,7 @@ async function main(): Promise<void> {
       ],
       tip: [
         'When DATABASE_SERVICE=Turso, migrations run via the HTTP Hrana v2 pipeline directly.',
-        'When DATABASE_SERVICE=D1, migrations run via "wrangler d1 migrations apply dns_worker_db --remote".'
+        'When DATABASE_SERVICE=D1, migrations run via "wrangler d1 migrations apply DB --remote".'
       ]
     }));
     process.exit(0);
@@ -142,8 +82,7 @@ async function main(): Promise<void> {
   const tursoUrl = (values['turso-url'] || values.url || process.env.TURSO_DATABASE_URL || process.env.TURSO_URL || '').trim();
   const tursoToken = (values['turso-token'] || values.token || process.env.TURSO_AUTH_TOKEN || '').trim();
 
-  const rootDir = getPackageRoot();
-  const d1Bound = isD1BoundInWrangler(rootDir);
+  const d1Bound = config.d1_databases.some(({ binding }) => binding === 'DB');
   const activeService = getDatabaseService(process.env, false);
 
   let runTurso = false;
@@ -161,7 +100,7 @@ async function main(): Promise<void> {
       runTurso = true;
       runD1 = false;
     } else if (activeService === 'D1') {
-      // DATABASE_SERVICE is D1: migrate D1 if bound in wrangler.toml
+      // DATABASE_SERVICE is D1: migrate D1 if configured
       runD1 = d1Bound;
       runTurso = false;
     } else {
@@ -259,20 +198,25 @@ async function main(): Promise<void> {
       console.log(formatDiagnostic({
         level: 'info',
         title: 'Cloudflare D1 Migration Skipped',
-        message: 'No active [[d1_databases]] binding found in wrangler.toml. Skipping D1 remote migration.'
+        message: 'No DB binding found in the Wrangler configuration. Skipping D1 remote migration.'
       }));
     } else {
+      const db = config.d1_databases.find(({ binding }) => binding === 'DB');
+      if (db?.database_id === '00000000-0000-0000-0000-000000000000') {
+        throw new Error('The DB binding still has its template ID. Use Deploy to Cloudflare to provision D1, or configure an existing D1 database in the deployment copy.');
+      }
+
       console.log(formatBanner({
         title: 'Applying Database Migrations to Cloudflare D1',
         borderChar: '=',
         bullet: '• ',
         items: [
           { label: 'Database Service', value: 'Cloudflare D1 (Remote)' },
-          { label: 'Database Name', value: 'dns_worker_db' }
+          { label: 'Database Binding', value: 'DB' }
         ]
       }));
 
-      const result = spawnSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'dns_worker_db', '--remote'], {
+      const result = spawnSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'DB', '--remote'], {
         input: 'y\n',
         stdio: ['pipe', 'inherit', 'inherit'],
         shell: true

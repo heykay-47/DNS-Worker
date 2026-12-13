@@ -16,7 +16,7 @@ export async function handleProfileAccessPointsRequest(
   pathParts: string[],
   ctx: ExecutionContext
 ): Promise<Response> {
-  const apModel = new AccessPointModel(env.DB);
+  const apModel = new AccessPointModel(env.DB, env.PRIVATE_DOH === "true");
 
   if (request.method === 'GET') {
     const results = await apModel.getAccessPoints(profileId);

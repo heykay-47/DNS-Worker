@@ -43,6 +43,7 @@ export async function handleAuthConfigRequest(request: Request, env: Env): Promi
       turnstile_enabled_login: loginEnabled === 'true',
       optional_session_expiration_days: Number(env.OPTIONAL_SESSION_EXPIRATION_DAYS) || 7,
       has_users: hasUsers,
+      setup_token_required: !hasUsers && (env.PRIVATE_DOH === 'true' || Boolean(env.SETUP_TOKEN)),
       registration_enabled: registrationEnabled !== 'false' && !isMaxUsersReached,
       invite_code_enabled: hasUsers && inviteCodeEnabled === 'true',
       max_users: maxUsers > 0 ? maxUsers : null,

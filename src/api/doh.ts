@@ -103,7 +103,7 @@ export async function resolveProfileByKey(
           upstream: [env.FAIL_OPEN_UPSTREAM],
           default_policy: "ALLOW",
           log_retention_days: 0,
-          ecs: { enabled: true, use_client_ip: true }
+          ecs: { enabled: true, use_client_ip: env.PRIVATE_DOH !== "true" }
         });
       }
       profileKeyMemoryMap.set(profileKey, { data: profile, ts: now });
@@ -114,7 +114,7 @@ export async function resolveProfileByKey(
       return profile;
     }
   } catch (e: any) {
-    console.warn(`[DoH] DB profile lookup failed for key ${profileKey}:`, e.message || e);
+    console.warn(`[DoH] DB profile lookup failed:`, e.message || e);
     // If DB is exhausted or erroring, return cached real profile if available
     if (inMem?.data && !inMem.data.isEmergencyFallback) {
       return inMem.data;
@@ -126,7 +126,7 @@ export async function resolveProfileByKey(
     const doLookup = await lookupAccessKeyInDo(env, profileKey);
     if (doLookup) {
       if (!doLookup.found && doLookup.populated) {
-        console.warn(`[DoH] Rejecting unregistered key ${profileKey} during DB fail-open outage (verified via DO).`);
+        console.warn(`[DoH] Rejecting unregistered key during DB outage (verified via DO).`);
         return null;
       }
 
@@ -140,7 +140,7 @@ export async function resolveProfileByKey(
             upstream: [failOpenUpstream],
             default_policy: "ALLOW",
             log_retention_days: 0,
-            ecs: { enabled: true, use_client_ip: true }
+            ecs: { enabled: true, use_client_ip: env.PRIVATE_DOH !== "true" }
           }),
           owner_id: doLookup.record.ownerId,
           created_at: Math.floor(now / 1000),
@@ -152,6 +152,8 @@ export async function resolveProfileByKey(
       }
     }
 
+    if (env.PRIVATE_DOH === "true") return null;
+
     // Emergency fail-open fallback when DO is unbound (e.g. Serverfull / unit tests) or unseeded:
     // Generate a temporary fallback profile so DNS resolution doesn't return 404 or 500
     console.warn(`[DoH] DB unavailable. Providing emergency fallback profile for key ${profileKey} -> ${failOpenUpstream}`);
@@ -162,7 +164,7 @@ export async function resolveProfileByKey(
         upstream: [failOpenUpstream],
         default_policy: "ALLOW",
         log_retention_days: 0,
-        ecs: { enabled: true, use_client_ip: true }
+        ecs: { enabled: true, use_client_ip: env.PRIVATE_DOH !== "true" }
       }),
       owner_id: "system",
       created_at: Math.floor(now / 1000),
@@ -209,7 +211,7 @@ export async function resolveDefaultProfile(
       upstream: [fallbackUpstream],
       default_policy: "ALLOW",
       log_retention_days: 0,
-      ecs: { enabled: true, use_client_ip: true }
+      ecs: { enabled: true, use_client_ip: env.PRIVATE_DOH !== "true" }
     }),
     owner_id: "system",
     created_at: Math.floor(now / 1000),
@@ -230,6 +232,8 @@ export async function handleDoHRequest(
   ctx: ExecutionContext,
   profileKey: string
 ): Promise<Response> {
+  const privateDoh = env.PRIVATE_DOH === "true";
+  if (privateDoh && profileKey.length !== 12) return new Response("Invalid Profile Key", { status: 404 });
   const minHttpVersion = getMinHttpVersion(env);
   const requestHttpVersion = getRequestHttpVersion(request);
   if (requestHttpVersion !== null && requestHttpVersion < minHttpVersion) {
@@ -238,12 +242,14 @@ export async function handleDoHRequest(
 
   const cache = typeof caches !== "undefined" ? (caches as any).default : null;
   let queryRaw: Uint8Array | null = null;
+  let accessVerified = false;
 
   try {
     const profile = await resolveProfileByKey(profileKey, env, ctx);
     if (!profile) {
       return new Response('Invalid Profile Key', { status: 404 });
     }
+    accessVerified = true;
     const profileId = profile.id;
     const query = await parseDNSQuery(request);
     if (!query) {
@@ -325,7 +331,7 @@ export async function handleDoHRequest(
               new Response(fallbackRes.answer as any, {
                 headers: {
                   'Content-Type': 'application/dns-message',
-                  'Cache-Control': 'max-age=60'
+                  'Cache-Control': privateDoh ? 'private, max-age=60' : 'max-age=60'
                 }
               }),
               requestHttpVersion,
@@ -343,7 +349,7 @@ export async function handleDoHRequest(
       new Response(result.answer as any, {
         headers: {
           'Content-Type': 'application/dns-message',
-          'Cache-Control': `max-age=${result.ttl}`
+          'Cache-Control': `${privateDoh ? 'private, ' : ''}max-age=${result.ttl}`
         }
       }),
       requestHttpVersion,
@@ -351,6 +357,7 @@ export async function handleDoHRequest(
     );
   } catch (e: any) {
     console.error(`[DoH Pipeline] Internal Error:`, e);
+    if (privateDoh && !accessVerified) return new Response('Resolver unavailable', { status: 503 });
     try {
       // Emergency fail-open: dispatch DNS wire query directly to FAIL_OPEN_UPSTREAM
       // Supports HTTPS (DoH), TLS/DoT (RFC 7858), TCP (RFC 7766), and DNS Stamps (sdns://)
@@ -363,7 +370,7 @@ export async function handleDoHRequest(
           new Response(transportRes.answer as any, {
             headers: {
               "Content-Type": "application/dns-message",
-              "Cache-Control": "max-age=60"
+              "Cache-Control": privateDoh ? "private, max-age=60" : "max-age=60"
             }
           }),
           requestHttpVersion,

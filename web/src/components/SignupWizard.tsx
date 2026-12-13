@@ -8,21 +8,7 @@ import { SignupPasswordStep } from "./signup/SignupPasswordStep";
 import { SignupMfaStep } from "./signup/SignupMfaStep";
 import { SignupRecoveryStep } from "./signup/SignupRecoveryStep";
 import { useSignupWizard } from "./signup/useSignupWizard";
-
-/**
- * Authentication configuration settings fetched from server.
- */
-interface AuthConfig {
-  turnstile_site_key: string;
-  turnstile_enabled_signup: boolean;
-  turnstile_enabled_login: boolean;
-  optional_session_expiration_days?: number;
-  has_users?: boolean;
-  registration_enabled?: boolean;
-  invite_code_enabled?: boolean;
-  max_users?: number | null;
-  max_users_reached?: boolean;
-}
+import type { AuthConfig } from "../services/auth";
 
 /**
  * Properties for the SignupWizard component.
@@ -64,6 +50,8 @@ export const SignupWizard: React.FC<SignupWizardProps> = ({
     inviteCode,
     setInviteCode,
     requiresInviteCode,
+    setupToken,
+    setSetupToken,
     password,
     setPassword,
     isPasswordlessSignup,
@@ -199,6 +187,8 @@ export const SignupWizard: React.FC<SignupWizardProps> = ({
           requiresInviteCode={requiresInviteCode}
           inviteCode={inviteCode}
           setInviteCode={setInviteCode}
+          setupToken={authConfig?.setup_token_required ? setupToken : undefined}
+          setSetupToken={setSetupToken}
           loading={loading}
           onSubmit={handleSignupUsernameSubmit}
           onClearError={() => setError("")}

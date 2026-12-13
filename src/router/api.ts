@@ -101,7 +101,8 @@ export async function handleApiRouter(
   }
 
   const currentUser = await getCurrentUser(request, env, ctx);
-  const isPublicRoute = isPublicApiRoute(url.pathname);
+  const isPublicRoute = isPublicApiRoute(url.pathname) &&
+    !(env.PRIVATE_DOH === 'true' && url.pathname === '/api/resolve');
 
   if (!currentUser && !isPublicRoute) {
     return { currentUser, response: new Response('Unauthorized', { status: 401 }) };
