@@ -45,6 +45,7 @@
     "prebuild": "npm run db:generate-migrations",
     "db:setup": "wrangler d1 create dns_worker_db",
     "db:migrate:dev": "node --import tsx scripts/migrate-dev.ts",
+    "predb:migrate:prod": "npm run db:generate-migrations",
     "db:migrate:prod": "node --import tsx scripts/migrate-prod.ts",
     "db:status": "wrangler d1 execute DB --local --command='SELECT name FROM sqlite_master WHERE type=\"table\"'",
     "pretest": "npm run db:generate-migrations",
